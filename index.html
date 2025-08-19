@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Hamza Studio – Mini Shopify Store</title>
+  <!-- 
+    ✅ How to use
+    1) Replace FORM_ENDPOINT below with your Formspree endpoint like: https://script.google.com/macros/s/AKfycbzCYCYORim8igf0uZxajiyYXIuroB3hLaYNyGSTnTbEC_Fjy2TqgOkxvV5noH9pOTqiVw/exec
+    2) Edit the PRODUCTS array (title, price, image, etc.).
+    3) Open this single file in any browser. Done.
+
+    Notes
+    - Currency: PKR
+    - Cart is saved in localStorage
+    - Checkout composes an order summary and posts it to Formspree
+  -->
+  <style>
+    :root{
+      --bg:#0b0b0f; /* dark background */
+      --card:#121218;
+      --muted:#232333;
+      --text:#f3f4f6;
+      --sub:#c7cad1;
+      --brand:#34c2ff; /* emerald-ish */
+      --brand-2:#0089be; /* for hovers */
+      --danger:#ef4444;
+      --warning:#007da0;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 18px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, Arial, "Apple Color Emoji","Segoe UI Emoji";}
+    a{color:inherit;text-decoration:none}
+    img{max-width:100%;display:block}
+    button{cursor:pointer}
+
+    /* Header */
+    .header{
+      position:sticky;top:0;z-index:50;background:rgba(11,11,15,.7);backdrop-filter: blur(10px);
+      border-bottom:1px solid rgba(255,255,255,.06);
+    }
+    .wrap{max-width:1200px;margin:0 auto;padding:14px 18px}
+    .row{display:flex;align-items:center;gap:12px}
+    .space{display:flex;align-items:center;justify-content:space-between}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{height:36px;width:36px;border-radius:10px;background:linear-gradient(135deg,#00aeff,#12c0f4);display:grid;place-items:center;color:#0a0a0a;font-weight:800}
+    .title{font-weight:700;font-size:1.1rem}
+
+    /* Search & Filter */
+    .controls{display:grid;grid-template-columns:1fr 160px;gap:10px;margin-top:10px}
+    .input, select{
+      background:var(--card);border:1px solid rgba(255,255,255,.08);color:var(--text);
+      padding:12px 14px;border-radius:12px;outline:none
+    }
+    .input::placeholder{color:#98a2b3}
+
+    /* Grid */
+    .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:18px}
+    @media (max-width:1024px){.grid{grid-template-columns:repeat(3,1fr)}}
+    @media (max-width:768px){.grid{grid-template-columns:repeat(2,1fr)}}
+    @media (max-width:500px){.grid{grid-template-columns:1fr}}
+
+    .card{
+      background:var(--card);border:1px solid rgba(255,255,255,.06);border-radius: var(--radius);
+      overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column
+    }
+    .thumb{aspect-ratio: 4/3;overflow:hidden;background:var(--muted)}
+    .thumb img{width:100%;height:100%;object-fit:cover;transition:transform .4s ease}
+    .card:hover .thumb img{transform:scale(1.05)}
+    .content{padding:14px}
+    .prod-title{font-size:1rem;font-weight:700;margin:0 0 6px}
+    .prod-desc{margin:0 0 10px;color:var(--sub);font-size:.9rem;line-height:1.5}
+    .price{font-weight:800;letter-spacing:.3px}
+
+    .row-between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .btn{border:0;padding:10px 12px;border-radius:14px;background:var(--brand);color:#04110b;font-weight:800}
+    .btn:hover{background:var(--brand-2)}
+    .btn.muted{background:var(--muted);color:var(--text);font-weight:600}
+
+    /* Cart Drawer */
+    .cart-toggle{position:fixed;right:18px;bottom:18px;z-index:60}
+    .fab{height:56px;width:56px;border-radius:50%;border:0;background:var(--brand-2);color:#0b180f;font-size: 30px; font-weight:900;box-shadow:var(--shadow)}
+    .fab span{display:inline-block;vertical-align:middle}
+
+    .drawer{position:fixed;top:0;right:-420px;width:420px;max-width:95vw;height:100dvh;background:#0e0e14;border-left:1px solid rgba(255,255,255,.1);box-shadow:var(--shadow);transition:right .35s ease;z-index:70;display:flex;flex-direction:column}
+    .drawer.open{right:0}
+    .drawer header{padding:16px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center}
+    .drawer h3{margin:0;font-size:1.05rem}
+    .drawer .items{padding:12px;flex:1;overflow:auto}
+    .cart-item{display:grid;grid-template-columns:64px 1fr auto;gap:10px;border-bottom:1px dashed rgba(255,255,255,.08);padding:10px 0}
+    .qty{display:inline-flex;align-items:center;border:1px solid rgba(255,255,255,.12);border-radius:10px}
+    .qty button{background:transparent;border:0;color:var(--text);padding:6px 10px;font-size:18px}
+    .qty input{width:40px;text-align:center;background:transparent;border:0;color:var(--text)}
+    .cart-total{padding:14px;border-top:1px solid rgba(255,255,255,.08)}
+
+    .empty{padding:28px;text-align:center;color:var(--sub)}
+
+    /* Checkout Modal */
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:80}
+    .modal.open{display:grid}
+    .sheet{width:720px;max-width:96vw;background:#0f1117;border:1px solid rgba(255,255,255,.1);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+    .sheet header{padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
+    .sheet h3{margin:0}
+    .sheet .body{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}
+    @media(max-width:800px){.sheet .body{grid-template-columns:1fr}}
+    .field{display:grid;gap:6px}
+    .field label{color:#cbd5e1;font-size:.9rem}
+    .field input,.field textarea,.field select{padding:12px 12px;border-radius:12px;background:#0b0d13;border:1px solid rgba(255,255,255,.12);color:var(--text);outline:none}
+    .muted-text{color:var(--sub);font-size:.9rem}
+
+    .footer{display:flex;justify-content:space-between;align-items:center;padding:16px;border-top:1px solid rgba(255,255,255,.08)}
+
+    /* Toast */
+    .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:-80px;background:#111827;border:1px solid rgba(255,255,255,.12);padding:10px 14px;border-radius:12px;box-shadow:var(--shadow);transition:bottom .35s ease;color:#e5e7eb;z-index:90}
+    .toast.show{bottom:20px}
+
+    /* Badges */
+    .badge{background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.3);color:#a7f3d0;padding:2px 8px;border-radius:999px;font-size:.75rem}
+
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="wrap">
+      <div class="space">
+        <div class="brand">
+          <div class="logo">H</div>
+          <div>
+            <div class="title">The Hamza Studio – Store</div>
+            <div class="muted-text">Simple Fast Online Store</div>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <input id="search" class="input" placeholder="Search products… (e.g., watch, shoes)" />
+        <select id="category">
+          <option value="all">All Categories</option>
+          <option>Watches</option>
+          <option>Footwear</option>
+          <option>Electronics</option>
+          <option>Accessories</option>
+          <option>Home</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="products" class="grid"></section>
+  </main>
+
+  <!-- Floating Cart Button -->
+  <div class="cart-toggle">
+    <button class="fab" id="openCart" aria-label="Open Cart">🛒</button>
+  </div>
+
+  <!-- Cart Drawer -->
+  <aside class="drawer" id="drawer">
+    <header>
+      <h3>Your Cart</h3>
+      <button class="btn muted" id="closeCart">Close</button>
+    </header>
+    <div class="items" id="cartItems"></div>
+    <div class="cart-total">
+      <div class="row-between" style="margin-bottom:10px">
+        <strong>Subtotal</strong>
+        <strong id="subtotal">PKR 0</strong>
+      </div>
+      <div class="row-between muted-text" style="margin-bottom:12px">
+        <span>Shipping</span>
+        <span>Calculated at checkout</span>
+      </div>
+      <div class="row-between" style="gap:8px">
+        <button class="btn muted" id="clearCart">Clear</button>
+        <button class="btn" id="checkoutBtn">Checkout</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Checkout Modal -->
+  <div class="modal" id="checkoutModal" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true">
+      <header>
+        <h3>Checkout</h3>
+      </header>
+      <div class="body">
+        <div>
+          <div class="field">
+            <label>Full Name</label>
+            <input id="name" placeholder="Your name" required>
+          </div>
+          <div class="field">
+            <label>Email</label>
+            <input id="email" type="email" placeholder="you@email.com" required>
+          </div>
+          <div class="field">
+            <label>Phone (WhatsApp)</label>
+            <input id="phone" type="tel" placeholder="03xx-xxxxxxx" required>
+          </div>
+          <div class="field">
+            <label>Address</label>
+            <textarea id="address" rows="4" placeholder="House, Street, Area, City" required></textarea>
+          </div>
+          <div class="field">
+            <label>Shipping Method</label>
+            <select id="shipping">
+              <option value="Standard (2-5 days) – PKR 300">Standard (2–5 days) – PKR 300</option>
+              <option value="Express (1-2 days) – PKR 600">Express (1–2 days) – PKR 600</option>
+              <option value="Pickup – PKR 0">Pickup – PKR 0</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <h4 style="margin:0 0 8px">Order Summary</h4>
+          <div id="summary" class="muted-text" style="white-space:pre-wrap;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;min-height:180px"></div>
+          <p class="muted-text" style="margin-top:10px">You will receive an email receipt after placing the order.</p>
+        </div>
+      </div>
+      <div class="footer">
+        <form id="orderForm" method="POST" target="_blank" action="https://sheetdb.io/api/v1/iqmb50jw1nb3u">
+          <!-- Replace this with your Formspree endpoint -->
+          <input type="hidden" id="FORM_ENDPOINT" value="https://sheetdb.io/api/v1/iqmb50jw1nb3u" />
+          <input type="hidden" name="customer_name" id="f_name" />
+          <input type="hidden" name="customer_email" id="f_email" />
+          <input type="hidden" name="customer_phone" id="f_phone" />
+          <input type="hidden" name="customer_address" id="f_address" />
+          <input type="hidden" name="shipping_method" id="f_shipping" />
+          <input type="hidden" name="order_json" id="f_order" />
+          <input type="hidden" name="order_text" id="f_order_text" />
+          <button type="submit" class="btn" id="placeOrder">Place Order</button>
+        </form>
+        <button class="btn muted" id="cancelCheckout" type="button">Cancel</button>
+        <script>
+          var form = document.getElementById('orderForm');
+          form.addEventListener('submit', function(event) {
+            event.preventDefault();
+            fetch(form.action, {
+              method: 'POST',
+            }).then(response =>response.json()
+          )            .then((html) => {
+                alert('Order placed successfully!😊 ' + document.getElementById('f_name').value)
+                window.location.href = '' ;
+               location.reload();
+            });
+          });
+        </script>
+      </div>
+    </div>
+  </div>
+  
+
+  <div id="toast" class="toast">Added to cart</div>
+
+  <script>
+    // ======= SAMPLE DATA (edit freely) =======
+    const PRODUCTS = [
+      {
+        id: 'p1',
+        title: 'Clone Apple Watch',
+        price: 5999,
+        category: 'Watches',
+        desc: 'Elegant daily wear watch with stainless steel body.',
+        // Sample Google-hosted image URL (thumbnail). Replace with your own better images.
+        image: 'https://i.pcmag.com/imagery/reviews/05U2a75alpZLuKcieHynQQd-34.fit_lim.size_919x518.v1726440105.jpg'
+      },
+      {
+        id: 'p2',
+        title: 'Lightweight Running Shoes',
+        price: 3499,
+        category: 'Footwear',
+        desc: 'Breathable mesh upper, comfy EVA sole for everyday runs.',
+        image: 'https://platform.theverge.com/wp-content/uploads/sites/2/chorus/uploads/chorus_asset/file/13919357/Nike-Running-Innovation-SU12-Knit-4_large.1419965489.jpeg?quality=90&strip=all&crop=10.225505443235,0,79.54898911353,100'
+      },
+      {
+        id: 'p3',
+        title: 'Wireless Earbuds',
+        price: 2799,
+        category: 'Electronics',
+        desc: 'BT 5.3, 24h playtime with case, touch controls.',
+        image: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRmmFgY_e-pwSeA5zA9q9V34Y3H4Z3PmtI9ww&s'
+      },
+      {
+        id: 'p4',
+        title: 'Magnetic Charging Cable',
+        price: 899,
+        category: 'Accessories',
+        desc: 'Fast charging 3-in-1 magnetic cable (Type‑C / Micro / Lightning).',
+        image: 'https://rukminim2.flixcart.com/image/704/844/xif0q/charging-pad/t/5/d/wireless-magnetic-charging-cable-for-ultra-t800-series-8-smart-original-imah7yhrwvegh3vt.jpeg?q=90&crop=false'
+      },
+      {
+        id: 'p5',
+        title: 'Non‑Stick Frying Pan 28cm',
+        price: 3299,
+        category: 'Home',
+        desc: 'Even heat distribution, PFOA‑free coating, dishwasher safe.',
+        image: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQqJqAlCB62QTDyZKFgphsellFT6HQ9wspiWg&s'
+      },
+      {
+        id: 'p6',
+        title: 'Leather Wallet – RFID Safe',
+        price: 1799,
+        category: 'Accessories',
+        desc: 'Slim design with 8 card slots and a cash pocket.',
+        image: 'https://www.lostdutchmanleather.com/cdn/shop/files/the-dutchman-handmade-leather-wallet-441851.jpg?v=1714441353&width=1400'
+      }
+    ];
+
+    // ======= Helpers =======
+    const $ = (q, root=document) => root.querySelector(q);
+    const fmt = (n) => `PKR ${n.toLocaleString('en-PK')}`;
+
+    const state = {
+      cart: JSON.parse(localStorage.getItem('cart')||'[]'),
+      filter: { q: '', cat: 'all' },
+    };
+
+    function saveCart(){
+      localStorage.setItem('cart', JSON.stringify(state.cart));
+      renderCart();
+    }
+
+    function addToCart(product){
+      const idx = state.cart.findIndex(i => i.id === product.id);
+      if(idx>-1){ state.cart[idx].qty += 1; }
+      else{ state.cart.push({ id: product.id, title: product.title, price: product.price, image: product.image, qty: 1 }); }
+      saveCart();
+      toast('Added to cart');
+    }
+
+    function removeFromCart(id){
+      state.cart = state.cart.filter(i => i.id !== id);
+      saveCart();
+    }
+
+    function updateQty(id, qty){
+      const item = state.cart.find(i => i.id===id);
+      if(!item) return;
+      item.qty = Math.max(1, parseInt(qty||1));
+      saveCart();
+    }
+
+    function clearCart(){ state.cart = []; saveCart(); }
+
+    function subtotal(){ return state.cart.reduce((s,i)=> s + (i.price*i.qty), 0); }
+
+    function renderProducts(){
+      const wrap = $('#products');
+      const { q, cat } = state.filter;
+      const list = PRODUCTS.filter(p => {
+        const okQ = !q || (p.title+" "+p.desc).toLowerCase().includes(q.toLowerCase());
+        const okC = cat==='all' || p.category===cat;
+        return okQ && okC;
+      });
+      wrap.innerHTML = list.map(p => `
+        <article class="card">
+          <div class="thumb"><img src="${p.image}" alt="${p.title}" loading="lazy"/></div>
+          <div class="content">
+            <h3 class="prod-title">${p.title}</h3>
+            <p class="prod-desc">${p.desc}</p>
+            <div class="row-between">
+              <div class="price">${fmt(p.price)}</div>
+              <button class="btn" data-add="${p.id}">Add to Cart</button>
+            </div>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function renderCart(){
+      const items = $('#cartItems');
+      if(state.cart.length===0){
+        items.innerHTML = `<div class="empty">Your cart is empty.</div>`;
+      } else {
+        items.innerHTML = state.cart.map(i => `
+          <div class="cart-item">
+            <img src="${i.image}" alt="${i.title}" style="height:64px;width:64px;object-fit:cover;border-radius:10px"/>
+            <div>
+              <div style="font-weight:700">${i.title}</div>
+              <div class="muted-text">${fmt(i.price)}</div>
+              <div class="qty" role="group" aria-label="Quantity">
+                <button data-dec="${i.id}">−</button>
+                <input value="${i.qty}" data-qty="${i.id}" inputmode="numeric" />
+                <button data-inc="${i.id}">+</button>
+              </div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-weight:700">${fmt(i.price*i.qty)}</div>
+              <button class="btn muted" data-del="${i.id}" style="margin-top:6px">Remove</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      $('#subtotal').textContent = fmt(subtotal());
+    }
+
+    function openDrawer(){ $('#drawer').classList.add('open'); }
+    function closeDrawer(){ $('#drawer').classList.remove('open'); }
+
+    function openCheckout(){
+      if(state.cart.length===0){ toast('Cart is empty'); return; }
+      updateSummary();
+      $('#checkoutModal').classList.add('open');
+    }
+    function closeCheckout(){ $('#checkoutModal').classList.remove('open'); }
+
+    function updateSummary(){
+      const ship = $('#shipping').value;
+      const shipCost = Number((ship.match(/PKR\s?(\d+)/)||[])[1]||0);
+      const sub = subtotal();
+      const total = sub + shipCost;
+      const lines = state.cart.map(i => `${i.title} × ${i.qty} — ${fmt(i.price*i.qty)}`);
+      const text = [
+        'Items:',
+        ...lines,
+        '',
+        `Subtotal: ${fmt(sub)}`,
+        `Shipping: ${ship} (${fmt(shipCost)})`,
+        `Total: ${fmt(total)}`
+      ].join('\n');
+      $('#summary').textContent = text;
+      return { shipCost, sub, total, text };
+    }
+
+    function buildOrderPayload(){
+      const { total } = updateSummary();
+      const payload = {
+        customer: {
+          name: $('#name').value.trim(),
+          email: $('#email').value.trim(),
+          phone: $('#phone').value.trim(),
+          address: $('#address').value.trim(),
+        },
+        shipping: $('#shipping').value,
+        currency: 'PKR',
+        items: state.cart,
+        totals: {
+          subtotal: subtotal(),
+          shipping: Number((($('#shipping').value).match(/PKR\s?(\d+)/)||[])[1]||0),
+          grand_total: total
+        },
+        placed_at: new Date().toISOString()
+      };
+      return payload;
+    }
+
+    function setFormAction(){
+      const endpoint = $('#FORM_ENDPOINT').value.trim();
+      const form = $('#orderForm');
+      form.action = endpoint || 'https://sheetdb.io/api/v1/iqmb50jw1nb3u';
+    }
+
+    function submitOrder(e){
+      e.preventDefault();
+      // Basic validation
+      const required = ['#name','#email','#phone','#address'];
+      for(const sel of required){
+        const el = $(sel);
+        if(!el.value.trim()){
+          el.focus();
+          toast('Please fill all fields');
+          return;
+        }
+      }
+      const payload = buildOrderPayload();
+      // Push values to hidden inputs
+      $('#f_name').value = payload.customer.name;
+      $('#f_email').value = payload.customer.email;
+      $('#f_phone').value = payload.customer.phone;
+      $('#f_address').value = payload.customer.address;
+      $('#f_shipping').value = payload.shipping;
+      $('#f_order').value = JSON.stringify(payload, null, 2);
+      $('#f_order_text').value = $('#summary').textContent;
+      setFormAction();
+
+      // Submit the form (opens in new tab due to target=_blank)
+      $('#orderForm').submit();
+      closeCheckout();
+      clearCart();
+      toast('Order placed!');
+    }
+
+    function toast(msg){
+      const t = $('#toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(()=> t.classList.remove('show'), 1800);
+    }
+
+    // ======= Events =======
+    document.addEventListener('click', (e)=>{
+      // Add to cart
+      const btn = e.target.closest('[data-add]');
+      if(btn){
+        const id = btn.getAttribute('data-add');
+        const p = PRODUCTS.find(x=>x.id===id);
+        if(p) addToCart(p);
+      }
+      // Remove
+      const del = e.target.closest('[data-del]');
+      if(del){ removeFromCart(del.getAttribute('data-del')); }
+      // Qty +/-
+      const inc = e.target.closest('[data-inc]');
+      if(inc){
+        const id = inc.getAttribute('data-inc');
+        const it = state.cart.find(i=>i.id===id);
+        if(it){ it.qty++; saveCart(); }
+      }
+      const dec = e.target.closest('[data-dec]');
+      if(dec){
+        const id = dec.getAttribute('data-dec');
+        const it = state.cart.find(i=>i.id===id);
+        if(it){ it.qty = Math.max(1, it.qty-1); saveCart(); }
+      }
+    });
+
+    document.addEventListener('input', (e)=>{
+      const qty = e.target.getAttribute('data-qty');
+      if(qty){ updateQty(qty, e.target.value); }
+      if(e.target.id==='search'){
+        state.filter.q = e.target.value; renderProducts();
+      }
+    });
+
+    $('#category').addEventListener('change', (e)=>{ state.filter.cat = e.target.value; renderProducts(); });
+
+    // Drawer controls
+    $('#openCart').addEventListener('click', openDrawer);
+    $('#closeCart').addEventListener('click', closeDrawer);
+
+    // Clear cart
+    $('#clearCart').addEventListener('click', clearCart);
+
+    // Checkout flow
+    $('#checkoutBtn').addEventListener('click', ()=>{ openCheckout(); });
+    $('#cancelCheckout').addEventListener('click', closeCheckout);
+    $('#shipping').addEventListener('change', updateSummary);
+    $('#placeOrder').addEventListener('click', submitOrder);
+
+    // Close modal on background click
+    $('#checkoutModal').addEventListener('click', (e)=>{
+      if(e.target.id==='checkoutModal') closeCheckout();
+    });
+
+    // Initial render
+    renderProducts();
+    renderCart();
+  </script>
+</body>
+</html>
